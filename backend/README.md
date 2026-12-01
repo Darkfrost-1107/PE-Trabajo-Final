@@ -1,16 +1,19 @@
 # Backend: API de citas
 
-API REST hecha con **Node.js, Express y PostgreSQL**. Guarda las citas en un solo lugar para que Android y web usen los mismos datos. Se despliega con [`docker-compose.yml`](../docker-compose.yml).
+API REST hecha con **Node.js, Express y PostgreSQL**. Guarda las citas en un solo lugar para que Android y web usen los mismos datos. En la nube usa **Render** para la API y **Neon** para la base de datos. [`docker-compose.yml`](../docker-compose.yml) permite levantar todo en local o en una máquina virtual.
 
 > La API no tiene inicio de sesión: cualquiera que conozca la URL puede ver y modificar las citas. Úsala solo con **datos ficticios**.
 
 ## Arquitectura
 
 ```text
-App Flutter (Android / web) ──> proxy (Caddy) ──> api (Express) ──> db (PostgreSQL)
+Nube:    App Flutter ──HTTPS──> Render (API Express) ──> Neon (PostgreSQL)
+Compose: App Flutter ──> proxy (Caddy) ──> api (Express) ──> db (PostgreSQL)
 ```
 
-Solo el proxy publica puertos. Los datos se guardan en el volumen `db_data`, que se conserva al reiniciar o recrear los contenedores.
+El código de la API es el mismo en ambos casos. Si existe `DATABASE_URL`, usa esa conexión (Neon). Si no, usa las variables `PG*` que define Compose.
+
+En Compose, solo el proxy publica puertos. Los datos se guardan en el volumen `db_data`, que se conserva al reiniciar o recrear los contenedores. En la nube se guardan en Neon, por lo que no dependen del disco de Render. **La base local y la de la nube son independientes.**
 
 | Archivo | Responsabilidad |
 | :--- | :--- |
@@ -90,9 +93,9 @@ Es el mismo JSON que usan `Cita.fromJson` y `Cita.toJson` en Flutter:
 | 404 | La cita o la ruta no existe |
 | 413 | El cuerpo supera los 20 KB |
 | 500 | Error interno, incluida una falla de la base de datos |
-| 502 | El proxy no puede conectarse con la API; la respuesta no es JSON |
+| 502 | El proxy no puede conectarse con la API; la respuesta puede no ser JSON |
 
-Si el servidor está apagado no hay código HTTP. La app debe usar un tiempo de espera y mostrar un mensaje de falla de conexión tanto en ese caso como ante un error 5xx.
+Si no hay conexión con el servidor, la app no recibe un código HTTP. Debe usar un tiempo de espera y mostrar un mensaje de falla de conexión tanto en ese caso como ante un error 5xx. Si la falla ocurre al crear una cita, conviene actualizar la lista antes de reintentar, porque la cita pudo haberse guardado.
 
 ## Conexión desde Flutter
 
@@ -102,7 +105,9 @@ Si el servidor está apagado no hay código HTTP. La app debe usar un tiempo de 
 | Emulador de Android | `http://10.0.2.2:8080` |
 | Celular en la misma red | `http://IP-DE-LA-PC:8080` |
 
-En la nube, todos usan `https://TU-DOMINIO`. Conviene no dejar la URL fija en el código: se puede leer con `String.fromEnvironment('API_URL')` y enviar con `--dart-define=API_URL=...`.
+En la nube, todos usan la dirección de Render, `https://TU-SERVICIO.onrender.com`, sin `/api` al final. La dirección real se comparte solo con el equipo. Tras 15 minutos sin uso, la API tarda cerca de 1 minuto en responder, así que la app debe mostrar que está cargando y usar un tiempo de espera de unos 90 segundos.
+
+Conviene no dejar la URL fija en el código: se puede leer con `String.fromEnvironment('API_URL')` y enviar con `--dart-define=API_URL=...`.
 
 En Android, el manifiesto principal (`android/app/src/main/AndroidManifest.xml`) necesita el permiso `android.permission.INTERNET` para que el APK de release pueda conectarse. Usa HTTPS en release, porque Android bloquea HTTP de forma predeterminada.
 
@@ -117,9 +122,56 @@ docker compose -f docker-compose.test.yml down
 
 Cubren el registro válido e inválido, los filtros, el flujo central con su resumen, la edición, la eliminación y la persistencia tras reiniciar la API. No reemplazan los casos de Android y web de la matriz de pruebas del [README principal](../README.md).
 
-## Despliegue en una máquina virtual
+## Despliegue en Render y Neon
 
-El mismo `docker-compose.yml` funciona en cualquier máquina virtual Linux con Docker:
+Render construye la API con `backend/Dockerfile`, y Neon aloja la base de datos. Aquí no se usan Compose ni Caddy, porque Render ya incluye HTTPS.
+
+> `DATABASE_URL` contiene la contraseña de la base. Guárdala solo en las variables de entorno de Render: no la subas a Git, no la muestres en capturas y no la pongas en la app Flutter.
+
+### 1. Crear la base en Neon
+
+1. Crea un proyecto **Free** con PostgreSQL 17 en una región del este de EE. UU. (Ohio o Virginia).
+2. En **Connect**, desactiva **Connection pooling** y copia la URL completa. El host no debe contener `-pooler`, y la URL debe incluir `sslmode=require`.
+
+La API crea la tabla al iniciar, así que no hay que crearla a mano.
+
+### 2. Crear la API en Render
+
+En **New → Web Service**, conecta el repositorio. Si es público y no es tuyo, pega su dirección en **Public Git Repository**. Usa esta configuración:
+
+| Campo | Valor |
+| :--- | :--- |
+| Language / Runtime | Docker |
+| Branch | `main` |
+| Region | La misma zona que en Neon |
+| Root Directory | `backend` |
+| Instance Type | Free |
+
+Agrega estas variables de entorno:
+
+| Variable | Valor |
+| :--- | :--- |
+| `DATABASE_URL` | La URL de Neon, sin comillas |
+| `CARGAR_DEMO` | `true` para insertar citas ficticias al crear la tabla |
+
+No cambies **Dockerfile Path** ni **Docker Command**, y no agregues `PORT`. Tampoco pongas `/health` en **Health Check Path**: cada revisión consulta la base, gasta horas de Neon y, si la base falla, Render podría reiniciar la API.
+
+### 3. Comprobar el despliegue
+
+1. Abre `https://TU-SERVICIO.onrender.com/health`. Debe responder `{"estado":"ok"}`.
+2. Registra una cita ficticia y guarda su `id`.
+3. Reinicia la API con **Manual Deploy → Restart service**.
+4. Busca la cita. Debe conservar el mismo `id` y la misma hora.
+
+### Uso y actualizaciones
+
+- Si conectaste el repositorio con su URL pública, Render no se actualiza solo. Después de cada merge que cambie el backend, usa **Manual Deploy → Deploy latest commit**.
+- Abre `/health` unos minutos antes de una demostración para activar la API.
+- Los planes gratuitos tienen límites de uso que pueden cambiar. Consulta los de [Render](https://render.com/docs/free) y [Neon](https://neon.com/docs/introduction/plans).
+
+## Despliegue en una máquina virtual (alternativa)
+
+El `docker-compose.yml` está preparado para usarse en una máquina virtual Linux con Docker. Se probó en local, pero no en una máquina virtual con dominio y HTTPS:
 
 1. Asigna un nombre DNS a la IP pública de la máquina.
 2. Abre los puertos 80 y 443. Limita el 22 (SSH) a tu IP. No abras el 3000 ni el 5432.
