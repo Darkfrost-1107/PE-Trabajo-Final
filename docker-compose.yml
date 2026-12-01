@@ -1,0 +1,65 @@
+# Entrada de despliegue del backend: PostgreSQL + API + proxy HTTP/HTTPS.
+# Antes de usarlo, copia .env.example como .env y cambia la contraseña.
+name: salud-citas
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: citas
+      POSTGRES_USER: citas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en el archivo .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # Por TCP, para no confundirlo con el servidor temporal de la inicialización.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "citas", "-d", "citas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build: ./backend
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: citas
+      PGUSER: citas
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en el archivo .env}
+      CARGAR_DEMO: ${CARGAR_DEMO:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+      start_period: 15s
+
+  # Es el único servicio que publica puertos: ni la API ni la base quedan expuestas.
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./backend/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

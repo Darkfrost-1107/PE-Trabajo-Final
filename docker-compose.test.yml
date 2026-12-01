@@ -1,0 +1,33 @@
+# Pruebas del backend con un PostgreSQL temporal. Usa otro nombre de proyecto y
+# guarda la base en memoria, así que no toca los datos de docker-compose.yml.
+name: salud-citas-test
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: citas_test
+      POSTGRES_USER: citas
+      POSTGRES_PASSWORD: solo-para-pruebas
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "citas", "-d", "citas_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  tests:
+    build: ./backend
+    init: true
+    command: ["node", "--test"]
+    environment:
+      PGHOST: db
+      PGDATABASE: citas_test
+      PGUSER: citas
+      PGPASSWORD: solo-para-pruebas
+    volumes:
+      - ./backend/test:/app/test:ro
+    depends_on:
+      db:
+        condition: service_healthy
