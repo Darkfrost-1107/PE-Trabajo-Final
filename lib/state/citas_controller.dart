@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import '../models/cita.dart';
+import '../repositories/api_cita_repository.dart';
+import '../repositories/cita_repository.dart';
+import '../repositories/local_cita_repository.dart';
 import '../services/cita_storage.dart';
 
 /// Períodos disponibles para el indicador de resumen.
@@ -13,14 +16,15 @@ enum PeriodoResumen {
   final String etiquetaCorta;
 }
 
-/// Controlador de estado para gestionar las citas, filtros, resumen y persistencia.
+/// Controlador de estado para gestionar las citas, filtros, resumen y repositorio.
 class CitasController extends ChangeNotifier {
-  CitasController({CitaStorage? storage})
-      : _storage = storage ?? CitaStorage();
+  CitasController({CitaRepository? repository, CitaStorage? storage})
+      : _repository = repository ??
+            (storage != null
+                ? LocalCitaRepository(storage: storage)
+                : ApiCitaRepository());
 
-  static int _idSequence = 0;
-
-  final CitaStorage _storage;
+  final CitaRepository _repository;
 
   List<Cita> _citas = [];
   bool _cargando = true;
@@ -29,6 +33,8 @@ class CitasController extends ChangeNotifier {
   String _busqueda = '';
   PeriodoResumen _periodoResumen = PeriodoResumen.mes;
   String? _selectedCitaId;
+
+  bool get soportaRestablecerDemo => _repository.soportaRestablecerDemo;
 
   List<Cita> get citas => List.unmodifiable(_citas);
   bool get cargando => _cargando;
@@ -93,7 +99,7 @@ class CitasController extends ChangeNotifier {
     _errorCarga = null;
     notifyListeners();
     try {
-      final cargadas = await _storage.loadCitas();
+      final cargadas = await _repository.listarCitas();
       cargadas.sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
       _citas = cargadas;
       if (_citas.isNotEmpty &&
@@ -101,9 +107,10 @@ class CitasController extends ChangeNotifier {
               !_citas.any((c) => c.id == _selectedCitaId))) {
         _selectedCitaId = _citas.first.id;
       }
+    } on CitaRepositoryException catch (e) {
+      _errorCarga = e.mensaje;
     } catch (_) {
-      _errorCarga =
-          'No se pudieron leer las citas guardadas en este dispositivo.';
+      _errorCarga = 'No se pudieron cargar las citas.';
     } finally {
       _cargando = false;
       notifyListeners();
@@ -115,10 +122,12 @@ class CitasController extends ChangeNotifier {
     _errorCarga = null;
     notifyListeners();
     try {
-      final demo = await _storage.resetDemoCitas();
+      final demo = await _repository.restablecerDemo();
       demo.sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
       _citas = demo;
       _selectedCitaId = _citas.isNotEmpty ? _citas.first.id : null;
+    } on CitaRepositoryException catch (e) {
+      _errorCarga = e.mensaje;
     } catch (_) {
       _errorCarga = 'No se pudieron restablecer los datos de demostración.';
     } finally {
@@ -147,19 +156,13 @@ class CitasController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _generarId() {
-    _idSequence += 1;
-    return '${DateTime.now().microsecondsSinceEpoch}_$_idSequence';
-  }
-
-  Future<void> _persistir(
+  void _aplicarLista(
     List<Cita> siguientes, {
     String? selectedId,
     bool actualizarSelected = false,
-  }) async {
+  }) {
     final ordenadas = List<Cita>.from(siguientes)
       ..sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
-    await _storage.saveCitas(ordenadas);
     _citas = ordenadas;
     if (actualizarSelected) {
       _selectedCitaId = selectedId;
@@ -173,15 +176,13 @@ class CitasController extends ChangeNotifier {
     String profesional = '',
     String notas = '',
   }) async {
-    final nueva = Cita(
-      id: _generarId(),
-      tipoAtencion: tipoAtencion.trim(),
+    final nueva = await _repository.crearCita(
+      tipoAtencion: tipoAtencion,
       fechaHora: fechaHora,
-      estado: EstadoCita.pendiente,
-      profesional: profesional.trim(),
-      notas: notas.trim(),
+      profesional: profesional,
+      notas: notas,
     );
-    await _persistir(
+    _aplicarLista(
       [..._citas, nueva],
       selectedId: nueva.id,
       actualizarSelected: true,
@@ -190,40 +191,42 @@ class CitasController extends ChangeNotifier {
   }
 
   Future<void> actualizarCita(Cita actualizada) async {
+    final guardada = await _repository.actualizarCita(actualizada);
     final siguientes = _citas
-        .map((c) => c.id == actualizada.id ? actualizada : c)
+        .map((c) => c.id == guardada.id ? guardada : c)
         .toList();
-    await _persistir(siguientes);
+    _aplicarLista(siguientes);
   }
 
   Future<void> toggleEstado(String id) async {
-    final siguientes = _citas.map((c) {
-      if (c.id != id) return c;
-      final nuevoEstado = c.estado == EstadoCita.pendiente
-          ? EstadoCita.realizada
-          : EstadoCita.pendiente;
-      return c.copyWith(estado: nuevoEstado);
-    }).toList();
-    await _persistir(siguientes);
+    final index = _citas.indexWhere((c) => c.id == id);
+    if (index == -1) return;
+    final actual = _citas[index];
+    final nuevoEstado = actual.estado == EstadoCita.pendiente
+        ? EstadoCita.realizada
+        : EstadoCita.pendiente;
+    final guardada = await _repository.cambiarEstado(id, nuevoEstado);
+    final siguientes = _citas
+        .map((c) => c.id == guardada.id ? guardada : c)
+        .toList();
+    _aplicarLista(siguientes);
   }
 
   Future<void> reprogramarCita(String id, DateTime nuevaFechaHora) async {
-    final siguientes = _citas.map((c) {
-      if (c.id != id) return c;
-      return c.copyWith(
-        fechaHora: nuevaFechaHora,
-        estado: EstadoCita.pendiente,
-      );
-    }).toList();
-    await _persistir(siguientes);
+    final guardada = await _repository.reprogramarCita(id, nuevaFechaHora);
+    final siguientes = _citas
+        .map((c) => c.id == guardada.id ? guardada : c)
+        .toList();
+    _aplicarLista(siguientes);
   }
 
   Future<void> eliminarCita(String id) async {
+    await _repository.eliminarCita(id);
     final siguientes = _citas.where((c) => c.id != id).toList();
     final nuevoSelected = _selectedCitaId == id
         ? (siguientes.isNotEmpty ? siguientes.first.id : null)
         : _selectedCitaId;
-    await _persistir(
+    _aplicarLista(
       siguientes,
       selectedId: nuevoSelected,
       actualizarSelected: _selectedCitaId == id,

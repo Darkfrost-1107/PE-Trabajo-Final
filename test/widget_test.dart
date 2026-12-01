@@ -1,10 +1,19 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:salud_citas/main.dart';
 import 'package:salud_citas/models/cita.dart';
+import 'package:salud_citas/repositories/api_cita_repository.dart';
+import 'package:salud_citas/repositories/local_cita_repository.dart';
 import 'package:salud_citas/state/citas_controller.dart';
+
+CitasController _crearControladorLocal() =>
+    CitasController(repository: LocalCitaRepository());
 
 void main() {
   setUp(() {
@@ -13,7 +22,7 @@ void main() {
 
   testWidgets('Carga citas de demostración y muestra estado vacío al filtrar sin coincidencias',
       (WidgetTester tester) async {
-    final controller = CitasController();
+    final controller = _crearControladorLocal();
     await controller.cargar();
 
     await tester.pumpWidget(SaludCitasApp(controller: controller));
@@ -33,7 +42,7 @@ void main() {
 
   testWidgets('Validación de registro inválido muestra mensajes de error',
       (WidgetTester tester) async {
-    final controller = CitasController();
+    final controller = _crearControladorLocal();
     await controller.cargar();
 
     await tester.pumpWidget(SaludCitasApp(controller: controller));
@@ -57,7 +66,7 @@ void main() {
 
   test('Persistencia: agregar y marcar realizada se recupera en nueva instancia',
       () async {
-    final controller1 = CitasController();
+    final controller1 = _crearControladorLocal();
     await controller1.cargar();
     final cantidadInicial = controller1.citas.length;
 
@@ -69,7 +78,7 @@ void main() {
     await controller1.toggleEstado(creada.id);
 
     // Simular reapertura de la app con un nuevo controlador.
-    final controller2 = CitasController();
+    final controller2 = _crearControladorLocal();
     await controller2.cargar();
 
     expect(controller2.citas.length, cantidadInicial + 1);
@@ -81,7 +90,7 @@ void main() {
 
   testWidgets('Limpiar filtros restablece el texto de búsqueda y muestra las citas',
       (WidgetTester tester) async {
-    final controller = CitasController();
+    final controller = _crearControladorLocal();
     await controller.cargar();
 
     await tester.pumpWidget(SaludCitasApp(controller: controller));
@@ -106,7 +115,7 @@ void main() {
 
   testWidgets('Navegar a Resumen refleja cambios de estado y selector de período',
       (WidgetTester tester) async {
-    final controller = CitasController();
+    final controller = _crearControladorLocal();
     await controller.cargar();
 
     final nueva = await controller.agregarCita(
@@ -139,7 +148,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = CitasController();
+    final controller = _crearControladorLocal();
     await controller.cargar();
 
     await tester.pumpWidget(SaludCitasApp(controller: controller));
@@ -159,7 +168,7 @@ void main() {
       'salud_citas_v1': 'json_corrupto_no_valido',
     });
 
-    final controller = CitasController();
+    final controller = _crearControladorLocal();
     await controller.cargar();
 
     expect(controller.errorCarga, isNotNull);
@@ -174,5 +183,89 @@ void main() {
 
     expect(controller.errorCarga, isNull);
     expect(find.text('Control Preventivo Anual'), findsWidgets);
+  });
+
+  test('ApiCitaRepository crea cita enviando fecha local sin zona y usa id del servidor',
+      () async {
+    late Map<String, dynamic> cuerpoEnviado;
+    final mockClient = MockClient((request) async {
+      if (request.method == 'POST' && request.url.path == '/api/citas') {
+        cuerpoEnviado = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'id': 'uuid-servidor-1',
+            'tipoAtencion': cuerpoEnviado['tipoAtencion'],
+            'fechaHora': cuerpoEnviado['fechaHora'],
+            'estado': 'pendiente',
+            'profesional': cuerpoEnviado['profesional'],
+            'notas': cuerpoEnviado['notas'],
+          }),
+          201,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('[]', 200);
+    });
+
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: mockClient,
+    );
+    final controller = CitasController(repository: repo);
+    await controller.cargar();
+
+    final creada = await controller.agregarCita(
+      tipoAtencion: 'Odontología',
+      fechaHora: DateTime(2030, 3, 10, 9, 30),
+      profesional: 'Dr. Carlos Vega',
+    );
+
+    expect(cuerpoEnviado['fechaHora'], '2030-03-10T09:30:00.000');
+    expect(creada.id, 'uuid-servidor-1');
+    expect(controller.citas.single.id, 'uuid-servidor-1');
+  });
+
+  testWidgets('Muestra error de conexión con botón Reintentar cuando el backend no responde',
+      (WidgetTester tester) async {
+    var fallar = true;
+    final mockClient = MockClient((request) async {
+      if (fallar) {
+        throw http.ClientException('Connection refused');
+      }
+      return http.Response(
+        jsonEncode([
+          {
+            'id': 'api-1',
+            'tipoAtencion': 'Control Remoto',
+            'fechaHora': '2030-04-01T10:00:00.000',
+            'estado': 'pendiente',
+            'profesional': 'Dra. Prueba',
+            'notas': '',
+          },
+        ]),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: mockClient,
+    );
+    final controller = CitasController(repository: repo);
+    await controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Error al cargar las citas'), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
+    expect(find.text('Restablecer demo'), findsNothing);
+
+    fallar = false;
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Control Remoto'), findsWidgets);
   });
 }
