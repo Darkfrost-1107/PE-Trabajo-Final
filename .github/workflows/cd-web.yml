@@ -1,0 +1,103 @@
+name: CD — Despliegue Flutter Web (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "web/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/cd-web.yml"
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "URL base del backend (vacío usa vars.API_URL o Render por defecto)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build_and_deploy_web:
+    name: Build & Deploy Web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify code and tests before deploy
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Resolve Web build configuration
+        id: config
+        env:
+          INPUT_API_URL: ${{ inputs.api_url }}
+          VAR_API_URL: ${{ vars.API_URL }}
+          VAR_BASE_HREF: ${{ vars.WEB_BASE_HREF }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          API_URL="${INPUT_API_URL:-${VAR_API_URL:-https://salud-citas-api.onrender.com}}"
+          API_URL="${API_URL%/}"
+          BASE_HREF="${VAR_BASE_HREF:-/${REPO_NAME}/}"
+          if [[ "${BASE_HREF}" != /* ]]; then BASE_HREF="/${BASE_HREF}"; fi
+          if [[ "${BASE_HREF}" != */ ]]; then BASE_HREF="${BASE_HREF}/"; fi
+          echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
+          echo "base_href=${BASE_HREF}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Flutter Web (release)
+        env:
+          API_URL: ${{ steps.config.outputs.api_url }}
+          BASE_HREF: ${{ steps.config.outputs.base_href }}
+        run: |
+          flutter build web --release \
+            --base-href "$BASE_HREF" \
+            --dart-define=API_URL="$API_URL"
+          cp build/web/index.html build/web/404.html
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Write deployment summary
+        env:
+          API_URL: ${{ steps.config.outputs.api_url }}
+          BASE_HREF: ${{ steps.config.outputs.base_href }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          {
+            echo "### Despliegue Web completado"
+            echo "- **URL publicada:** ${PAGE_URL}"
+            echo "- **API_URL:** \`${API_URL}\`"
+            echo "- **Base href:** \`${BASE_HREF}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
