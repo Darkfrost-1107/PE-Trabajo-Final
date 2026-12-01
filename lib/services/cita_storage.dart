@@ -28,6 +28,12 @@ class CitaStorage {
     await prefs.setString(_storageKey, Cita.encodeList(citas));
   }
 
+  Future<List<Cita>> resetDemoCitas() async {
+    final demo = _buildDemoCitas();
+    await saveCitas(demo);
+    return demo;
+  }
+
   static List<Cita> _buildDemoCitas() {
     final now = DateTime.now();
     final baseDay = DateTime(now.year, now.month, now.day);
@@ -60,7 +66,9 @@ class CitaStorage {
       Cita(
         id: 'demo-4',
         tipoAtencion: 'Laboratorio Clínico',
-        fechaHora: baseDay.subtract(const Duration(days: 3, hours: -8)),
+        fechaHora: baseDay
+            .subtract(const Duration(days: 3))
+            .add(const Duration(hours: 8)),
         estado: EstadoCita.realizada,
         profesional: 'Centro Médico Norte',
         notas: 'Perfil lipídico y glucosa en ayunas completados.',
@@ -68,7 +76,9 @@ class CitaStorage {
       Cita(
         id: 'demo-5',
         tipoAtencion: 'Medicina General',
-        fechaHora: baseDay.subtract(const Duration(days: 10, hours: -10)),
+        fechaHora: baseDay
+            .subtract(const Duration(days: 10))
+            .add(const Duration(hours: 10)),
         estado: EstadoCita.realizada,
         profesional: 'Dr. Andrés Salazar',
         notas: 'Chequeo de presión arterial normal.',
