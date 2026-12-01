@@ -22,12 +22,15 @@ Aplicación multiplataforma desarrollada en **Flutter** para organizar y hacer s
   1. **Listado:** Consulta y filtrado de próximas citas (adaptado de lista de ancho completo en móvil a vista maestro-detalle en pantalla amplia/web).
   2. **Formulario:** Registro y edición/reprogramación de citas con validación de campos.
   3. **Resumen:** Indicador de citas realizadas y pendientes en el período seleccionado.
+- **Capa de datos (Patrón Repository):**
+  - Contrato [`CitaRepository`](lib/repositories/cita_repository.dart) consumido por [`CitasController`](lib/state/citas_controller.dart).
+  - [`ApiCitaRepository`](lib/repositories/api_cita_repository.dart): conecta Android y Web con la [API REST en Express y PostgreSQL](backend/README.md) mediante HTTP/JSON.
+  - [`LocalCitaRepository`](lib/repositories/local_cita_repository.dart): implementación local con `shared_preferences` para pruebas aisladas sin servidor.
 
-### Posibles ampliaciones futuras (fuera del alcance actual)
-Una vez que el flujo mínimo funcione en Android y Web, se podrían incorporar:
+### Posibles ampliaciones futuras (opcionales)
 - Captura de documentos o recetas con cámara.
 - Ubicación de centros de salud.
-- Consumo de API externa o sincronización en la nube (backend).
+- Autenticación de usuarios y notificaciones push.
 
 ---
 
@@ -48,20 +51,27 @@ Una vez que el flujo mínimo funcione en Android y Web, se podrían incorporar:
 
 ### Requisitos previos
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) instalado y configurado.
+- [Docker y Docker Compose](https://docs.docker.com/compose/) para levantar el backend (`PostgreSQL + Express + Caddy`).
 - Emulador Android o dispositivo físico con depuración USB habilitada.
 - Navegador web (Chrome / Edge) para ejecución en Flutter Web.
 
 ### Comandos básicos
 
 ```bash
-# 1. Instalar dependencias
+# 1. Levantar el backend (copiar primero .env.example como .env)
+docker compose up -d --build --wait
+
+# 2. Instalar dependencias de Flutter
 flutter pub get
 
-# 2. Ejecutar en navegador web
+# 3. Ejecutar en navegador web (usa http://localhost:8080 por defecto)
 flutter run -d chrome
 
-# 3. Ejecutar en Android (emulador o dispositivo conectado)
+# 4. Ejecutar en emulador Android (usa http://10.0.2.2:8080 por defecto)
 flutter run -d android
+
+# O especificar otra URL (ej. dispositivo físico en la misma red o servidor en la nube)
+flutter run -d android --dart-define=API_URL=http://IP-DE-TU-PC:8080
 ```
 
 ---
