@@ -17,17 +17,17 @@ Aplicación multiplataforma desarrollada en **Flutter** para organizar y hacer s
 
 ## Alcance y Arquitectura Funcional
 
-- **Entidad principal:** Cita (fecha, hora, tipo de atención, estado: pendiente / realizada, notas opcionales).
+- **Entidad principal:** Cita (fecha, hora, tipo de atención, estado: pendiente / realizada, profesional/centro y notas opcionales).
 - **Vistas principales:**
   1. **Listado:** Consulta y filtrado de próximas citas (adaptado de lista de ancho completo en móvil a vista maestro-detalle en pantalla amplia/web).
   2. **Formulario:** Registro y edición/reprogramación de citas con validación de campos.
   3. **Resumen:** Indicador de citas realizadas y pendientes en el período seleccionado.
 
-### Posibles ampliaciones (opcionales)
-Una vez que el flujo mínimo funcione en Android y Web, se pueden incorporar:
+### Posibles ampliaciones futuras (fuera del alcance actual)
+Una vez que el flujo mínimo funcione en Android y Web, se podrían incorporar:
 - Captura de documentos o recetas con cámara.
 - Ubicación de centros de salud.
-- Consumo de API externa o sincronización en la nube.
+- Consumo de API externa o sincronización en la nube (backend).
 
 ---
 

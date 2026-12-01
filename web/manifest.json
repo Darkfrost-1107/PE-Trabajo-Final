@@ -1,11 +1,11 @@
 {
-    "name": "salud_citas",
-    "short_name": "salud_citas",
+    "name": "Salud — Citas y Controles",
+    "short_name": "Salud Citas",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Seguimiento de citas médicas y controles preventivos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
