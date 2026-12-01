@@ -40,7 +40,7 @@ class ResumenView extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Indicador de citas realizadas y pendientes — ${controller.periodoResumen.etiqueta.toLowerCase()} (almacenamiento local).',
+                'Indicador de citas realizadas y pendientes — ${controller.periodoResumen.etiqueta.toLowerCase()}.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
