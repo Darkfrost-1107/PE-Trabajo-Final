@@ -4,12 +4,13 @@ import '../services/cita_storage.dart';
 
 /// Períodos disponibles para el indicador de resumen.
 enum PeriodoResumen {
-  semana('Últimos y próximos 7 días'),
-  mes('Este mes'),
-  todos('Todo el período');
+  semana('Últimos y próximos 7 días', '7 días'),
+  mes('Este mes', 'Este mes'),
+  todos('Todo el período', 'Todos');
 
-  const PeriodoResumen(this.etiqueta);
+  const PeriodoResumen(this.etiqueta, this.etiquetaCorta);
   final String etiqueta;
+  final String etiquetaCorta;
 }
 
 /// Controlador de estado para gestionar las citas, filtros, resumen y persistencia.
@@ -17,10 +18,13 @@ class CitasController extends ChangeNotifier {
   CitasController({CitaStorage? storage})
       : _storage = storage ?? CitaStorage();
 
+  static int _idSequence = 0;
+
   final CitaStorage _storage;
 
   List<Cita> _citas = [];
   bool _cargando = true;
+  String? _errorCarga;
   EstadoCita? _filtroEstado;
   String _busqueda = '';
   PeriodoResumen _periodoResumen = PeriodoResumen.mes;
@@ -28,6 +32,7 @@ class CitasController extends ChangeNotifier {
 
   List<Cita> get citas => List.unmodifiable(_citas);
   bool get cargando => _cargando;
+  String? get errorCarga => _errorCarga;
   EstadoCita? get filtroEstado => _filtroEstado;
   String get busqueda => _busqueda;
   PeriodoResumen get periodoResumen => _periodoResumen;
@@ -61,11 +66,15 @@ class CitasController extends ChangeNotifier {
 
   List<Cita> get citasEnPeriodo {
     final now = DateTime.now();
+    final hoyInicio = DateTime(now.year, now.month, now.day);
+    final semanaInicio = hoyInicio.subtract(const Duration(days: 7));
+    final semanaFin = hoyInicio.add(const Duration(days: 8));
+
     return _citas.where((cita) {
       return switch (_periodoResumen) {
         PeriodoResumen.semana =>
-          cita.fechaHora.isAfter(now.subtract(const Duration(days: 7))) &&
-              cita.fechaHora.isBefore(now.add(const Duration(days: 7))),
+          !cita.fechaHora.isBefore(semanaInicio) &&
+              cita.fechaHora.isBefore(semanaFin),
         PeriodoResumen.mes =>
           cita.fechaHora.year == now.year && cita.fechaHora.month == now.month,
         PeriodoResumen.todos => true,
@@ -81,13 +90,37 @@ class CitasController extends ChangeNotifier {
 
   Future<void> cargar() async {
     _cargando = true;
+    _errorCarga = null;
     notifyListeners();
     try {
-      _citas = await _storage.loadCitas();
-      _citas.sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
-      if (_citas.isNotEmpty && _selectedCitaId == null) {
+      final cargadas = await _storage.loadCitas();
+      cargadas.sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
+      _citas = cargadas;
+      if (_citas.isNotEmpty &&
+          (_selectedCitaId == null ||
+              !_citas.any((c) => c.id == _selectedCitaId))) {
         _selectedCitaId = _citas.first.id;
       }
+    } catch (_) {
+      _errorCarga =
+          'No se pudieron leer las citas guardadas en este dispositivo.';
+    } finally {
+      _cargando = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> restablecerDemo() async {
+    _cargando = true;
+    _errorCarga = null;
+    notifyListeners();
+    try {
+      final demo = await _storage.resetDemoCitas();
+      demo.sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
+      _citas = demo;
+      _selectedCitaId = _citas.isNotEmpty ? _citas.first.id : null;
+    } catch (_) {
+      _errorCarga = 'No se pudieron restablecer los datos de demostración.';
     } finally {
       _cargando = false;
       notifyListeners();
@@ -114,6 +147,26 @@ class CitasController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _generarId() {
+    _idSequence += 1;
+    return '${DateTime.now().microsecondsSinceEpoch}_$_idSequence';
+  }
+
+  Future<void> _persistir(
+    List<Cita> siguientes, {
+    String? selectedId,
+    bool actualizarSelected = false,
+  }) async {
+    final ordenadas = List<Cita>.from(siguientes)
+      ..sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
+    await _storage.saveCitas(ordenadas);
+    _citas = ordenadas;
+    if (actualizarSelected) {
+      _selectedCitaId = selectedId;
+    }
+    notifyListeners();
+  }
+
   Future<Cita> agregarCita({
     required String tipoAtencion,
     required DateTime fechaHora,
@@ -121,58 +174,59 @@ class CitasController extends ChangeNotifier {
     String notas = '',
   }) async {
     final nueva = Cita(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: _generarId(),
       tipoAtencion: tipoAtencion.trim(),
       fechaHora: fechaHora,
       estado: EstadoCita.pendiente,
       profesional: profesional.trim(),
       notas: notas.trim(),
     );
-    _citas = [..._citas, nueva];
-    _selectedCitaId = nueva.id;
-    await _storage.saveCitas(_citas);
-    notifyListeners();
+    await _persistir(
+      [..._citas, nueva],
+      selectedId: nueva.id,
+      actualizarSelected: true,
+    );
     return nueva;
   }
 
   Future<void> actualizarCita(Cita actualizada) async {
-    _citas = _citas
+    final siguientes = _citas
         .map((c) => c.id == actualizada.id ? actualizada : c)
         .toList();
-    await _storage.saveCitas(_citas);
-    notifyListeners();
+    await _persistir(siguientes);
   }
 
   Future<void> toggleEstado(String id) async {
-    _citas = _citas.map((c) {
+    final siguientes = _citas.map((c) {
       if (c.id != id) return c;
       final nuevoEstado = c.estado == EstadoCita.pendiente
           ? EstadoCita.realizada
           : EstadoCita.pendiente;
       return c.copyWith(estado: nuevoEstado);
     }).toList();
-    await _storage.saveCitas(_citas);
-    notifyListeners();
+    await _persistir(siguientes);
   }
 
   Future<void> reprogramarCita(String id, DateTime nuevaFechaHora) async {
-    _citas = _citas.map((c) {
+    final siguientes = _citas.map((c) {
       if (c.id != id) return c;
       return c.copyWith(
         fechaHora: nuevaFechaHora,
         estado: EstadoCita.pendiente,
       );
     }).toList();
-    await _storage.saveCitas(_citas);
-    notifyListeners();
+    await _persistir(siguientes);
   }
 
   Future<void> eliminarCita(String id) async {
-    _citas = _citas.where((c) => c.id != id).toList();
-    if (_selectedCitaId == id) {
-      _selectedCitaId = _citas.isNotEmpty ? _citas.first.id : null;
-    }
-    await _storage.saveCitas(_citas);
-    notifyListeners();
+    final siguientes = _citas.where((c) => c.id != id).toList();
+    final nuevoSelected = _selectedCitaId == id
+        ? (siguientes.isNotEmpty ? siguientes.first.id : null)
+        : _selectedCitaId;
+    await _persistir(
+      siguientes,
+      selectedId: nuevoSelected,
+      actualizarSelected: _selectedCitaId == id,
+    );
   }
 }

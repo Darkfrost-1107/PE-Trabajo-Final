@@ -64,11 +64,22 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _reprogramarCita(Cita cita) async {
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final citaDate = DateTime(
+      cita.fechaHora.year,
+      cita.fechaHora.month,
+      cita.fechaHora.day,
+    );
+    final initial = citaDate.isAfter(today) ? citaDate : today;
+    final firstDate = DateTime(now.year - 1);
+    final baseLastDate = DateTime(now.year + 3);
+    final lastDate = initial.isAfter(baseLastDate) ? initial : baseLastDate;
+
     final nuevaFecha = await showDatePicker(
       context: context,
-      initialDate: cita.fechaHora.isAfter(now) ? cita.fechaHora : now,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
+      initialDate: initial,
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (nuevaFecha == null || !mounted) return;
 
@@ -135,15 +146,21 @@ class _HomeShellState extends State<HomeShell> {
       builder: (context, _) {
         final cuerpo = widget.controller.cargando
             ? const Center(child: CircularProgressIndicator())
-            : _selectedIndex == 0
-                ? CitasListView(
-                    controller: widget.controller,
-                    onCrearCita: _abrirFormularioNuevo,
-                    onEditarCita: _abrirFormularioEdicion,
-                    onReprogramarCita: _reprogramarCita,
-                    onEliminarCita: _confirmarEliminar,
+            : widget.controller.errorCarga != null
+                ? _ErrorCargaView(
+                    mensaje: widget.controller.errorCarga!,
+                    onReintentar: widget.controller.cargar,
+                    onRestablecerDemo: widget.controller.restablecerDemo,
                   )
-                : ResumenView(controller: widget.controller);
+                : _selectedIndex == 0
+                    ? CitasListView(
+                        controller: widget.controller,
+                        onCrearCita: _abrirFormularioNuevo,
+                        onEditarCita: _abrirFormularioEdicion,
+                        onReprogramarCita: _reprogramarCita,
+                        onEliminarCita: _confirmarEliminar,
+                      )
+                    : ResumenView(controller: widget.controller);
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -224,6 +241,73 @@ class _HomeShellState extends State<HomeShell> {
           },
         );
       },
+    );
+  }
+}
+
+class _ErrorCargaView extends StatelessWidget {
+  const _ErrorCargaView({
+    required this.mensaje,
+    required this.onReintentar,
+    required this.onRestablecerDemo,
+  });
+
+  final String mensaje;
+  final VoidCallback onReintentar;
+  final VoidCallback onRestablecerDemo;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 56,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Error al cargar las citas',
+                style: theme.textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                mensaje,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: onReintentar,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onRestablecerDemo,
+                    icon: const Icon(Icons.restore),
+                    label: const Text('Restablecer demo'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
