@@ -1,0 +1,6 @@
+# Con ":80" (local) Caddy sirve HTTP. Con un dominio (nube) obtiene y renueva
+# el certificado HTTPS automáticamente.
+{$SITE_ADDRESS}
+
+encode gzip
+reverse_proxy api:3000
