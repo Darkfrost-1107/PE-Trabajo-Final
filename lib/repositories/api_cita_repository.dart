@@ -12,8 +12,8 @@ class ApiCitaRepository implements CitaRepository {
   ApiCitaRepository({
     String? baseUrl,
     http.Client? client,
-    this.timeout = const Duration(seconds: 8),
-  })  : baseUrl = _normalizarBaseUrl(baseUrl ?? ApiConfig.baseUrl),
+    this.timeout = const Duration(seconds: 45),
+  }) : baseUrl = _normalizarBaseUrl(baseUrl ?? ApiConfig.baseUrl),
         _client = client ?? http.Client(),
         _ownsClient = client == null;
 
