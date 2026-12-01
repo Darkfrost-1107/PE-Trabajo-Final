@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'repositories/api_cita_repository.dart';
 import 'state/citas_controller.dart';
 import 'ui/home_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final controller = CitasController()..cargar();
+  final controller = CitasController(repository: ApiCitaRepository())..cargar();
   runApp(SaludCitasApp(controller: controller));
 }
 

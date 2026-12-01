@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/cita.dart';
+import '../../repositories/cita_repository.dart';
 import '../../state/citas_controller.dart';
 import 'views/cita_form_screen.dart';
 import 'views/citas_list_view.dart';
@@ -20,22 +21,48 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
 
+  void _mostrarMensaje(String texto, {bool esError = false}) {
+    if (!mounted) return;
+    final colorScheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        backgroundColor: esError ? colorScheme.error : null,
+      ),
+    );
+  }
+
+  Future<void> _ejecutarAccion(
+    Future<void> Function() accion, {
+    required String exitoMensaje,
+  }) async {
+    try {
+      await accion();
+      _mostrarMensaje(exitoMensaje);
+    } on CitaRepositoryException catch (e) {
+      _mostrarMensaje(e.mensaje, esError: true);
+    } catch (_) {
+      _mostrarMensaje(
+        'Ocurrió un error inesperado al procesar la cita.',
+        esError: true,
+      );
+    }
+  }
+
   Future<void> _abrirFormularioNuevo() async {
     final result = await Navigator.of(context).push<CitaFormResult>(
       MaterialPageRoute(builder: (_) => const CitaFormScreen()),
     );
     if (result != null) {
-      await widget.controller.agregarCita(
-        tipoAtencion: result.tipoAtencion,
-        fechaHora: result.fechaHora,
-        profesional: result.profesional,
-        notas: result.notas,
+      await _ejecutarAccion(
+        () => widget.controller.agregarCita(
+          tipoAtencion: result.tipoAtencion,
+          fechaHora: result.fechaHora,
+          profesional: result.profesional,
+          notas: result.notas,
+        ),
+        exitoMensaje: 'Cita registrada correctamente.',
       );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cita registrada correctamente.')),
-        );
-      }
     }
   }
 
@@ -46,19 +73,17 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (result != null) {
-      await widget.controller.actualizarCita(
-        cita.copyWith(
-          tipoAtencion: result.tipoAtencion,
-          fechaHora: result.fechaHora,
-          profesional: result.profesional,
-          notas: result.notas,
+      await _ejecutarAccion(
+        () => widget.controller.actualizarCita(
+          cita.copyWith(
+            tipoAtencion: result.tipoAtencion,
+            fechaHora: result.fechaHora,
+            profesional: result.profesional,
+            notas: result.notas,
+          ),
         ),
+        exitoMensaje: 'Cita actualizada.',
       );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cita actualizada.')),
-        );
-      }
     }
   }
 
@@ -100,12 +125,20 @@ class _HomeShellState extends State<HomeShell> {
       nuevaHora.minute,
     );
 
-    await widget.controller.reprogramarCita(cita.id, fechaFinal);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cita reprogramada.')),
-      );
-    }
+    await _ejecutarAccion(
+      () => widget.controller.reprogramarCita(cita.id, fechaFinal),
+      exitoMensaje: 'Cita reprogramada.',
+    );
+  }
+
+  Future<void> _toggleEstado(Cita cita) async {
+    final nuevoTexto = cita.estado == EstadoCita.pendiente
+        ? 'Cita marcada como realizada.'
+        : 'Cita marcada como pendiente.';
+    await _ejecutarAccion(
+      () => widget.controller.toggleEstado(cita.id),
+      exitoMensaje: nuevoTexto,
+    );
   }
 
   Future<void> _confirmarEliminar(Cita cita) async {
@@ -130,12 +163,10 @@ class _HomeShellState extends State<HomeShell> {
     );
 
     if (confirmar == true) {
-      await widget.controller.eliminarCita(cita.id);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cita eliminada.')),
-        );
-      }
+      await _ejecutarAccion(
+        () => widget.controller.eliminarCita(cita.id),
+        exitoMensaje: 'Cita eliminada.',
+      );
     }
   }
 
@@ -150,7 +181,9 @@ class _HomeShellState extends State<HomeShell> {
                 ? _ErrorCargaView(
                     mensaje: widget.controller.errorCarga!,
                     onReintentar: widget.controller.cargar,
-                    onRestablecerDemo: widget.controller.restablecerDemo,
+                    onRestablecerDemo: widget.controller.soportaRestablecerDemo
+                        ? widget.controller.restablecerDemo
+                        : null,
                   )
                 : _selectedIndex == 0
                     ? CitasListView(
@@ -159,6 +192,7 @@ class _HomeShellState extends State<HomeShell> {
                         onEditarCita: _abrirFormularioEdicion,
                         onReprogramarCita: _reprogramarCita,
                         onEliminarCita: _confirmarEliminar,
+                        onToggleEstado: _toggleEstado,
                       )
                     : ResumenView(controller: widget.controller);
 
@@ -170,6 +204,13 @@ class _HomeShellState extends State<HomeShell> {
               appBar: AppBar(
                 title: const Text('Salud — Citas y Controles'),
                 actions: [
+                  IconButton(
+                    tooltip: 'Actualizar citas',
+                    onPressed: widget.controller.cargando
+                        ? null
+                        : widget.controller.cargar,
+                    icon: const Icon(Icons.refresh),
+                  ),
                   if (esPantallaAmplia)
                     Padding(
                       padding: const EdgeInsets.only(right: 16),
@@ -249,12 +290,12 @@ class _ErrorCargaView extends StatelessWidget {
   const _ErrorCargaView({
     required this.mensaje,
     required this.onReintentar,
-    required this.onRestablecerDemo,
+    this.onRestablecerDemo,
   });
 
   final String mensaje;
   final VoidCallback onReintentar;
-  final VoidCallback onRestablecerDemo;
+  final VoidCallback? onRestablecerDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -297,11 +338,12 @@ class _ErrorCargaView extends StatelessWidget {
                     icon: const Icon(Icons.refresh),
                     label: const Text('Reintentar'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: onRestablecerDemo,
-                    icon: const Icon(Icons.restore),
-                    label: const Text('Restablecer demo'),
-                  ),
+                  if (onRestablecerDemo != null)
+                    OutlinedButton.icon(
+                      onPressed: onRestablecerDemo,
+                      icon: const Icon(Icons.restore),
+                      label: const Text('Restablecer demo'),
+                    ),
                 ],
               ),
             ],

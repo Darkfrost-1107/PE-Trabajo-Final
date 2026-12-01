@@ -15,6 +15,7 @@ class CitasListView extends StatelessWidget {
     required this.onEditarCita,
     required this.onReprogramarCita,
     required this.onEliminarCita,
+    required this.onToggleEstado,
   });
 
   final CitasController controller;
@@ -22,6 +23,7 @@ class CitasListView extends StatelessWidget {
   final ValueChanged<Cita> onEditarCita;
   final ValueChanged<Cita> onReprogramarCita;
   final ValueChanged<Cita> onEliminarCita;
+  final ValueChanged<Cita> onToggleEstado;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +84,7 @@ class CitasListView extends StatelessWidget {
                             child: CitaDetailPanel(
                               cita: seleccionada,
                               onToggleEstado: () =>
-                                  controller.toggleEstado(seleccionada.id),
+                                  onToggleEstado(seleccionada),
                               onReprogramar: () =>
                                   onReprogramarCita(seleccionada),
                               onEditar: () => onEditarCita(seleccionada),
@@ -123,7 +125,7 @@ class CitasListView extends StatelessWidget {
               _mostrarDetalleModal(context, cita);
             }
           },
-          onToggleEstado: () => controller.toggleEstado(cita.id),
+          onToggleEstado: () => onToggleEstado(cita),
         );
       },
     );
@@ -141,7 +143,7 @@ class CitasListView extends StatelessWidget {
             cita: cita,
             onToggleEstado: () {
               Navigator.of(sheetContext).pop();
-              controller.toggleEstado(cita.id);
+              onToggleEstado(cita);
             },
             onReprogramar: () {
               Navigator.of(sheetContext).pop();
