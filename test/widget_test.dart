@@ -78,4 +78,101 @@ void main() {
     expect(recuperada.tipoAtencion, 'Dermatología Preventiva');
     expect(recuperada.estado, EstadoCita.realizada);
   });
+
+  testWidgets('Limpiar filtros restablece el texto de búsqueda y muestra las citas',
+      (WidgetTester tester) async {
+    final controller = CitasController();
+    await controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(SearchBar), 'SinResultadosXYZ');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No hay citas que coincidan con tu filtro'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Limpiar filtros'));
+    await tester.pumpAndSettle();
+
+    expect(controller.busqueda, isEmpty);
+    final searchBar = tester.widget<SearchBar>(find.byType(SearchBar));
+    expect(searchBar.controller?.text, isEmpty);
+    expect(find.text('Control Preventivo Anual'), findsWidgets);
+  });
+
+  testWidgets('Navegar a Resumen refleja cambios de estado y selector de período',
+      (WidgetTester tester) async {
+    final controller = CitasController();
+    await controller.cargar();
+
+    final nueva = await controller.agregarCita(
+      tipoAtencion: 'Cardiología Preventiva',
+      fechaHora: DateTime.now().add(const Duration(days: 1)),
+    );
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Resumen'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Resumen de controles'), findsOneWidget);
+    expect(find.text('Cardiología Preventiva'), findsOneWidget);
+
+    await controller.toggleEstado(nueva.id);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Todos'));
+    await tester.pumpAndSettle();
+
+    expect(controller.periodoResumen, PeriodoResumen.todos);
+  });
+
+  testWidgets('Diseño adaptable en pantalla estrecha no genera desbordamientos',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = CitasController();
+    await controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    await tester.tap(find.text('Resumen'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Resumen de controles'), findsOneWidget);
+  });
+
+  testWidgets('Maneja datos corruptos en almacenamiento local y permite restablecer demo',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({
+      'salud_citas_v1': 'json_corrupto_no_valido',
+    });
+
+    final controller = CitasController();
+    await controller.cargar();
+
+    expect(controller.errorCarga, isNotNull);
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Error al cargar las citas'), findsOneWidget);
+
+    await tester.tap(find.text('Restablecer demo'));
+    await tester.pumpAndSettle();
+
+    expect(controller.errorCarga, isNull);
+    expect(find.text('Control Preventivo Anual'), findsWidgets);
+  });
 }

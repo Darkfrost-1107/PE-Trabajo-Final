@@ -29,7 +29,12 @@ class CitasListView extends StatelessWidget {
 
     return Column(
       children: [
-        _FilterHeader(controller: controller),
+        _FilterHeader(
+          busqueda: controller.busqueda,
+          filtroEstado: controller.filtroEstado,
+          onBusquedaChanged: controller.setBusqueda,
+          onFiltroEstadoChanged: controller.setFiltroEstado,
+        ),
         Expanded(
           child: citas.isEmpty
               ? _EmptyState(
@@ -105,7 +110,7 @@ class CitasListView extends StatelessWidget {
           ? const EdgeInsets.only(bottom: 16)
           : const EdgeInsets.fromLTRB(16, 0, 16, 88),
       itemCount: citas.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final cita = citas[index];
         final isSelected = esPantallaAmplia && cita.id == selectedId;
@@ -157,10 +162,48 @@ class CitasListView extends StatelessWidget {
   }
 }
 
-class _FilterHeader extends StatelessWidget {
-  const _FilterHeader({required this.controller});
+class _FilterHeader extends StatefulWidget {
+  const _FilterHeader({
+    required this.busqueda,
+    required this.filtroEstado,
+    required this.onBusquedaChanged,
+    required this.onFiltroEstadoChanged,
+  });
 
-  final CitasController controller;
+  final String busqueda;
+  final EstadoCita? filtroEstado;
+  final ValueChanged<String> onBusquedaChanged;
+  final ValueChanged<EstadoCita?> onFiltroEstadoChanged;
+
+  @override
+  State<_FilterHeader> createState() => _FilterHeaderState();
+}
+
+class _FilterHeaderState extends State<_FilterHeader> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(text: widget.busqueda);
+  }
+
+  @override
+  void didUpdateWidget(covariant _FilterHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.busqueda != _searchController.text) {
+      _searchController.value = TextEditingValue(
+        text: widget.busqueda,
+        selection: TextSelection.collapsed(offset: widget.busqueda.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,9 +213,22 @@ class _FilterHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SearchBar(
+            controller: _searchController,
             hintText: 'Buscar por tipo de atención, profesional o notas...',
             leading: const Icon(Icons.search),
-            onChanged: controller.setBusqueda,
+            trailing: widget.busqueda.isNotEmpty
+                ? [
+                    IconButton(
+                      tooltip: 'Limpiar búsqueda',
+                      onPressed: () {
+                        _searchController.clear();
+                        widget.onBusquedaChanged('');
+                      },
+                      icon: const Icon(Icons.close),
+                    ),
+                  ]
+                : null,
+            onChanged: widget.onBusquedaChanged,
             elevation: const WidgetStatePropertyAll(0),
             backgroundColor: WidgetStatePropertyAll(
               Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -184,20 +240,20 @@ class _FilterHeader extends StatelessWidget {
             children: [
               FilterChip(
                 label: const Text('Todas'),
-                selected: controller.filtroEstado == null,
-                onSelected: (_) => controller.setFiltroEstado(null),
+                selected: widget.filtroEstado == null,
+                onSelected: (_) => widget.onFiltroEstadoChanged(null),
               ),
               FilterChip(
                 label: const Text('Pendientes'),
-                selected: controller.filtroEstado == EstadoCita.pendiente,
+                selected: widget.filtroEstado == EstadoCita.pendiente,
                 onSelected: (_) =>
-                    controller.setFiltroEstado(EstadoCita.pendiente),
+                    widget.onFiltroEstadoChanged(EstadoCita.pendiente),
               ),
               FilterChip(
                 label: const Text('Realizadas'),
-                selected: controller.filtroEstado == EstadoCita.realizada,
+                selected: widget.filtroEstado == EstadoCita.realizada,
                 onSelected: (_) =>
-                    controller.setFiltroEstado(EstadoCita.realizada),
+                    widget.onFiltroEstadoChanged(EstadoCita.realizada),
               ),
             ],
           ),

@@ -45,6 +45,7 @@ class _CitaFormScreenState extends State<CitaFormScreen> {
   DateTime? _fechaSeleccionada;
   TimeOfDay? _horaSeleccionada;
   String? _errorFechaHora;
+  bool _intentoGuardar = false;
 
   bool get _esEdicion => widget.citaExistente != null;
 
@@ -81,12 +82,19 @@ class _CitaFormScreenState extends State<CitaFormScreen> {
 
   Future<void> _seleccionarFecha() async {
     final now = DateTime.now();
-    final initial = _fechaSeleccionada ?? now.add(const Duration(days: 1));
+    final defaultInitial = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 1));
+    final initial = _fechaSeleccionada ?? defaultInitial;
+    final baseFirst = DateTime(now.year - 1);
+    final baseLast = DateTime(now.year + 3);
+    final firstDate = initial.isBefore(baseFirst) ? initial : baseFirst;
+    final lastDate = initial.isAfter(baseLast) ? initial : baseLast;
+
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (picked != null) {
       setState(() {
@@ -112,11 +120,19 @@ class _CitaFormScreenState extends State<CitaFormScreen> {
   }
 
   void _guardar() {
+    if (!_intentoGuardar) {
+      setState(() => _intentoGuardar = true);
+    }
+
     final formValido = _formKey.currentState?.validate() ?? false;
 
     if (_fechaSeleccionada == null || _horaSeleccionada == null) {
       setState(() {
-        _errorFechaHora = 'Debes seleccionar la fecha y la hora de la cita.';
+        _errorFechaHora = _fechaSeleccionada == null && _horaSeleccionada == null
+            ? 'Debes seleccionar la fecha y la hora de la cita.'
+            : _fechaSeleccionada == null
+                ? 'Debes seleccionar la fecha de la cita.'
+                : 'Debes seleccionar la hora de la cita.';
       });
       return;
     }
@@ -144,17 +160,27 @@ class _CitaFormScreenState extends State<CitaFormScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fechaPreview = _fechaSeleccionada != null && _horaSeleccionada != null
-        ? DateFormatters.formatFechaHora(
-            DateTime(
-              _fechaSeleccionada!.year,
-              _fechaSeleccionada!.month,
-              _fechaSeleccionada!.day,
-              _horaSeleccionada!.hour,
-              _horaSeleccionada!.minute,
-            ),
-          )
-        : 'Sin fecha ni hora seleccionada';
+    final String fechaPreview;
+    if (_fechaSeleccionada != null && _horaSeleccionada != null) {
+      fechaPreview = DateFormatters.formatFechaHora(
+        DateTime(
+          _fechaSeleccionada!.year,
+          _fechaSeleccionada!.month,
+          _fechaSeleccionada!.day,
+          _horaSeleccionada!.hour,
+          _horaSeleccionada!.minute,
+        ),
+      );
+    } else if (_fechaSeleccionada != null) {
+      fechaPreview =
+          '${DateFormatters.formatFecha(_fechaSeleccionada!)} • Falta elegir hora';
+    } else if (_horaSeleccionada != null) {
+      final hh = _horaSeleccionada!.hour.toString().padLeft(2, '0');
+      final mm = _horaSeleccionada!.minute.toString().padLeft(2, '0');
+      fechaPreview = 'Falta elegir fecha • $hh:$mm';
+    } else {
+      fechaPreview = 'Sin fecha ni hora seleccionada';
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -167,6 +193,9 @@ class _CitaFormScreenState extends State<CitaFormScreen> {
             padding: const EdgeInsets.all(20),
             child: Form(
               key: _formKey,
+              autovalidateMode: _intentoGuardar
+                  ? AutovalidateMode.onUserInteraction
+                  : AutovalidateMode.disabled,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -202,6 +231,9 @@ class _CitaFormScreenState extends State<CitaFormScreen> {
                           setState(() {
                             _tipoController.text = sugerencia;
                           });
+                          if (_intentoGuardar) {
+                            _formKey.currentState?.validate();
+                          }
                         },
                       );
                     }).toList(),

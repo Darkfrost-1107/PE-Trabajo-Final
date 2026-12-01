@@ -40,7 +40,7 @@ class ResumenView extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Indicador de citas realizadas y pendientes en el período seleccionado (datos de demostración).',
+                'Indicador de citas realizadas y pendientes — ${controller.periodoResumen.etiqueta.toLowerCase()} (almacenamiento local).',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -51,7 +51,12 @@ class ResumenView extends StatelessWidget {
                     .map(
                       (p) => ButtonSegment<PeriodoResumen>(
                         value: p,
-                        label: Text(p.etiqueta),
+                        label: Text(
+                          p.etiquetaCorta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        tooltip: p.etiqueta,
                       ),
                     )
                     .toList(),
@@ -112,10 +117,13 @@ class ResumenView extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Cumplimiento del período',
-                            style: theme.textTheme.titleMedium,
+                          Expanded(
+                            child: Text(
+                              'Cumplimiento del período',
+                              style: theme.textTheme.titleMedium,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '$realizadas de $total (${(progreso * 100).round()}%)',
                             style: theme.textTheme.titleSmall?.copyWith(
@@ -164,14 +172,11 @@ class ResumenView extends StatelessWidget {
                       leading: const Icon(Icons.event_note),
                       title: Text(cita.tipoAtencion),
                       subtitle: Text(
-                        DateFormatters.formatFechaHora(cita.fechaHora),
+                        cita.profesional.isNotEmpty
+                            ? '${DateFormatters.formatFechaHora(cita.fechaHora)}\n${cita.profesional}'
+                            : DateFormatters.formatFechaHora(cita.fechaHora),
                       ),
-                      trailing: cita.profesional.isNotEmpty
-                          ? Text(
-                              cita.profesional,
-                              style: theme.textTheme.bodySmall,
-                            )
-                          : null,
+                      isThreeLine: cita.profesional.isNotEmpty,
                     ),
                   ),
                 ),
