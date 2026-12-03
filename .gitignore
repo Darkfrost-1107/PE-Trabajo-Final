@@ -50,3 +50,9 @@ app.*.map.json
 # Backend related
 .env
 /backend/node_modules/
+
+# Android signing secrets
+android/key.properties
+*.jks
+*.keystore
+/signing-handoff/
