@@ -82,10 +82,10 @@ flutter run -d android --dart-define=API_URL=http://IP-DE-TU-PC:8080
 
 | # | Caso de Prueba | Plataforma | Resultado Esperado | Resultado Obtenido | Evidencia |
 | :-: | :--- | :--- | :--- | :--- | :--- |
-| 1 | **Registro válido** | Android / Web | Al ingresar fecha y tipo de atención válidos, la cita se guarda, aparece en el listado y actualiza el contador de pendientes. | *Pendiente* | `[Adjuntar captura]` |
-| 2 | **Registro inválido** | Android / Web | Al intentar guardar con campos vacíos o fecha inválida, se muestran mensajes de validación y no se crea el registro. | *Pendiente* | `[Adjuntar captura]` |
-| 3 | **Recuperación de datos (Persistencia)** | Android y Web | Tras cerrar/reabrir la app en Android y recargar la página en Web, las citas registradas se mantienen disponibles. | *Pendiente* | `[Adjuntar captura]` |
-| 4 | **Flujo central en segunda plataforma** | Segunda plataforma | Crear, consultar/filtrar, reprogramar o marcar como realizada una cita y verificar que el indicador de resumen se actualiza correctamente. | *Pendiente* | `[Adjuntar captura]` |
+| 1 | **Registro válido** | Android / Web | Al ingresar fecha y tipo de atención válidos, la cita se guarda, aparece en el listado y actualiza el contador de pendientes. | **Automatizado (OK):** el test «Persistencia: agregar y marcar realizada se recupera en nueva instancia» y «ApiCitaRepository crea cita…» pasan. **Manual Android/Web:** *Pendiente*. | `flutter test` (9/9 OK, 2026-12-03). `[Adjuntar captura Android/Web]` |
+| 2 | **Registro inválido** | Android / Web | Al intentar guardar con campos vacíos o fecha inválida, se muestran mensajes de validación y no se crea el registro. | **Automatizado (OK):** el test «Validación de registro inválido muestra mensajes de error» pasa (muestra «Ingresa el tipo de atención.» y no crea la cita). **Manual Android/Web:** *Pendiente*. | `flutter test` (9/9 OK, 2026-12-03). `[Adjuntar captura Android/Web]` |
+| 3 | **Recuperación de datos (Persistencia)** | Android y Web | Tras cerrar/reabrir la app en Android y recargar la página en Web, las citas registradas se mantienen disponibles. | **Automatizado (OK):** el test «Persistencia: agregar y marcar realizada se recupera en nueva instancia» pasa; «Maneja datos corruptos…» pasa. **Manual (cerrar/reabrir en Android, recargar en Web):** *Pendiente*. | `flutter test` (9/9 OK, 2026-12-03). `[Adjuntar captura]` |
+| 4 | **Flujo central en segunda plataforma** | Segunda plataforma | Crear, consultar/filtrar, reprogramar o marcar como realizada una cita y verificar que el indicador de resumen se actualiza correctamente. | **Automatizado (OK):** los tests «Navegar a Resumen refleja cambios de estado y selector de período» y «Limpiar filtros…» pasan. **Manual en la segunda plataforma:** *Pendiente*. | `flutter test` (9/9 OK, 2026-12-03). `[Adjuntar captura]` |
 
 ---
 
