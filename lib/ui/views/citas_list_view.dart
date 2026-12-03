@@ -34,13 +34,16 @@ class CitasListView extends StatelessWidget {
         _FilterHeader(
           busqueda: controller.busqueda,
           filtroEstado: controller.filtroEstado,
+          soloProximas: controller.soloProximas,
           onBusquedaChanged: controller.setBusqueda,
           onFiltroEstadoChanged: controller.setFiltroEstado,
+          onSoloProximasChanged: controller.setSoloProximas,
         ),
         Expanded(
           child: citas.isEmpty
               ? _EmptyState(
                   hayFiltrosActivos: controller.filtroEstado != null ||
+                      controller.soloProximas ||
                       controller.busqueda.trim().isNotEmpty,
                   onLimpiarFiltros: () {
                     controller.setFiltroEstado(null);
@@ -168,14 +171,18 @@ class _FilterHeader extends StatefulWidget {
   const _FilterHeader({
     required this.busqueda,
     required this.filtroEstado,
+    required this.soloProximas,
     required this.onBusquedaChanged,
     required this.onFiltroEstadoChanged,
+    required this.onSoloProximasChanged,
   });
 
   final String busqueda;
   final EstadoCita? filtroEstado;
+  final bool soloProximas;
   final ValueChanged<String> onBusquedaChanged;
   final ValueChanged<EstadoCita?> onFiltroEstadoChanged;
+  final ValueChanged<bool> onSoloProximasChanged;
 
   @override
   State<_FilterHeader> createState() => _FilterHeaderState();
@@ -242,8 +249,14 @@ class _FilterHeaderState extends State<_FilterHeader> {
             children: [
               FilterChip(
                 label: const Text('Todas'),
-                selected: widget.filtroEstado == null,
+                selected: widget.filtroEstado == null && !widget.soloProximas,
                 onSelected: (_) => widget.onFiltroEstadoChanged(null),
+              ),
+              FilterChip(
+                key: const Key('filtro_proximas'),
+                label: const Text('Próximas'),
+                selected: widget.soloProximas,
+                onSelected: (_) => widget.onSoloProximasChanged(true),
               ),
               FilterChip(
                 label: const Text('Pendientes'),
@@ -283,6 +296,7 @@ class _CitaCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final esRealizada = cita.estado == EstadoCita.realizada;
+    final atrasada = cita.estaAtrasada();
 
     return Card(
       margin: EdgeInsets.zero,
@@ -347,11 +361,13 @@ class _CitaCard extends StatelessWidget {
                 ),
               ),
               Chip(
-                label: Text(cita.estado.etiqueta),
+                label: Text(atrasada ? 'Atrasada' : cita.estado.etiqueta),
                 visualDensity: VisualDensity.compact,
-                backgroundColor: esRealizada
-                    ? colorScheme.secondaryContainer
-                    : colorScheme.tertiaryContainer,
+                backgroundColor: atrasada
+                    ? colorScheme.errorContainer
+                    : esRealizada
+                        ? colorScheme.secondaryContainer
+                        : colorScheme.tertiaryContainer,
               ),
             ],
           ),

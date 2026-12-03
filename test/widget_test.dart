@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -267,5 +268,89 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Control Remoto'), findsWidgets);
+  });
+
+  testWidgets('Lista vacía sin citas muestra mensaje y botón para registrar',
+      (WidgetTester tester) async {
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: MockClient((request) async => http.Response('[]', 200)),
+    );
+    final controller = CitasController(repository: repo);
+    await controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aún no tienes citas registradas'), findsOneWidget);
+    expect(find.text('No hay citas que coincidan con tu filtro'), findsNothing);
+  });
+
+  testWidgets('Detecta citas atrasadas y el filtro Próximas excluye pasadas y realizadas',
+      (WidgetTester tester) async {
+    Map<String, dynamic> cita(String id, String tipo, String fecha, String estado) =>
+        {
+          'id': id,
+          'tipoAtencion': tipo,
+          'fechaHora': fecha,
+          'estado': estado,
+          'profesional': '',
+          'notas': '',
+        };
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: MockClient(
+        (request) async => http.Response(
+          jsonEncode([
+            cita('1', 'Cita Vieja Pendiente', '2000-01-01T09:00:00.000', 'pendiente'),
+            cita('2', 'Cita Futura Pendiente', '2099-01-01T09:00:00.000', 'pendiente'),
+            cita('3', 'Cita Vieja Realizada', '2000-02-01T09:00:00.000', 'realizada'),
+          ]),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
+    );
+    final controller = CitasController(repository: repo);
+    await controller.cargar();
+    controller.setPeriodoResumen(PeriodoResumen.todos);
+
+    expect(controller.atrasadasEnPeriodo, 1);
+    expect(controller.pendientesEnPeriodo, 2);
+
+    controller.setSoloProximas(true);
+    expect(controller.citasFiltradas.map((c) => c.id), ['2']);
+
+    controller.setFiltroEstado(EstadoCita.realizada);
+    expect(controller.soloProximas, isFalse);
+    expect(controller.citasFiltradas.map((c) => c.id), ['3']);
+
+    controller.setFiltroEstado(null);
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('Atrasada'), findsOneWidget);
+  });
+
+  testWidgets('Muestra skeleton mientras se cargan las citas',
+      (WidgetTester tester) async {
+    final respuesta = Completer<http.Response>();
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: MockClient((request) => respuesta.future),
+    );
+    final controller = CitasController(repository: repo);
+    final carga = controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const Key('citas_skeleton')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    respuesta.complete(http.Response('[]', 200));
+    await carga;
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('citas_skeleton')), findsNothing);
   });
 }
