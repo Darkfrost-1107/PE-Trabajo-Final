@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/cita.dart';
 import '../../repositories/cita_repository.dart';
 import '../../state/citas_controller.dart';
+import 'widgets/citas_skeleton.dart';
 import 'views/cita_form_screen.dart';
 import 'views/citas_list_view.dart';
 import 'views/resumen_view.dart';
@@ -176,7 +177,7 @@ class _HomeShellState extends State<HomeShell> {
       listenable: widget.controller,
       builder: (context, _) {
         final cuerpo = widget.controller.cargando
-            ? const Center(child: CircularProgressIndicator())
+            ? const CitasSkeleton()
             : widget.controller.errorCarga != null
                 ? _ErrorCargaView(
                     mensaje: widget.controller.errorCarga!,
