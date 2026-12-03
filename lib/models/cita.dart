@@ -36,6 +36,14 @@ class Cita {
   final String profesional;
   final String notas;
 
+  /// Una cita está atrasada si sigue pendiente y su fecha ya pasó.
+  bool estaAtrasada([DateTime? ahora]) =>
+      estado == EstadoCita.pendiente && fechaHora.isBefore(ahora ?? DateTime.now());
+
+  /// Una cita es próxima si sigue pendiente y su fecha aún no pasó.
+  bool esProxima([DateTime? ahora]) =>
+      estado == EstadoCita.pendiente && !fechaHora.isBefore(ahora ?? DateTime.now());
+
   Cita copyWith({
     String? id,
     String? tipoAtencion,

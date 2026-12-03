@@ -86,22 +86,31 @@ class ResumenView extends StatelessWidget {
                       colorFondo: colorScheme.secondaryContainer,
                       colorTexto: colorScheme.onSecondaryContainer,
                     ),
+                    _KpiCard(
+                      titulo: 'Citas atrasadas',
+                      valor: controller.atrasadasEnPeriodo.toString(),
+                      icono: Icons.warning_amber_rounded,
+                      colorFondo: colorScheme.errorContainer,
+                      colorTexto: colorScheme.onErrorContainer,
+                    ),
                   ];
 
                   if (esAmplio) {
                     return Row(
                       children: [
-                        Expanded(child: cards[0]),
-                        const SizedBox(width: 16),
-                        Expanded(child: cards[1]),
+                        for (var i = 0; i < cards.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 16),
+                          Expanded(child: cards[i]),
+                        ],
                       ],
                     );
                   }
                   return Column(
                     children: [
-                      cards[0],
-                      const SizedBox(height: 12),
-                      cards[1],
+                      for (var i = 0; i < cards.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 12),
+                        cards[i],
+                      ],
                     ],
                   );
                 },
@@ -210,28 +219,32 @@ class _KpiCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       color: colorFondo,
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Icon(icono, size: 36, color: colorTexto),
-            const SizedBox(width: 16),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  valor,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: colorTexto,
-                    fontWeight: FontWeight.bold,
+            Icon(icono, size: 32, color: colorTexto),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    valor,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: colorTexto,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                Text(
-                  titulo,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colorTexto,
+                  Text(
+                    titulo,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colorTexto,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

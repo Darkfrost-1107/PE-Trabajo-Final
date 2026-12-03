@@ -30,6 +30,7 @@ class CitasController extends ChangeNotifier {
   bool _cargando = true;
   String? _errorCarga;
   EstadoCita? _filtroEstado;
+  bool _soloProximas = false;
   String _busqueda = '';
   PeriodoResumen _periodoResumen = PeriodoResumen.mes;
   String? _selectedCitaId;
@@ -40,13 +41,18 @@ class CitasController extends ChangeNotifier {
   bool get cargando => _cargando;
   String? get errorCarga => _errorCarga;
   EstadoCita? get filtroEstado => _filtroEstado;
+  bool get soloProximas => _soloProximas;
   String get busqueda => _busqueda;
   PeriodoResumen get periodoResumen => _periodoResumen;
 
   List<Cita> get citasFiltradas {
     final query = _busqueda.trim().toLowerCase();
+    final ahora = DateTime.now();
     final filtered = _citas.where((cita) {
       if (_filtroEstado != null && cita.estado != _filtroEstado) {
+        return false;
+      }
+      if (_soloProximas && !cita.esProxima(ahora)) {
         return false;
       }
       if (query.isNotEmpty) {
@@ -94,6 +100,12 @@ class CitasController extends ChangeNotifier {
   int get realizadasEnPeriodo =>
       citasEnPeriodo.where((c) => c.estado == EstadoCita.realizada).length;
 
+  /// Citas pendientes del período cuya fecha ya pasó (subconjunto de pendientes).
+  int get atrasadasEnPeriodo {
+    final ahora = DateTime.now();
+    return citasEnPeriodo.where((c) => c.estaAtrasada(ahora)).length;
+  }
+
   Future<void> cargar() async {
     _cargando = true;
     _errorCarga = null;
@@ -138,6 +150,14 @@ class CitasController extends ChangeNotifier {
 
   void setFiltroEstado(EstadoCita? estado) {
     _filtroEstado = estado;
+    _soloProximas = false;
+    notifyListeners();
+  }
+
+  /// Muestra solo citas pendientes cuya fecha aún no pasó. Excluye el filtro por estado.
+  void setSoloProximas(bool value) {
+    _soloProximas = value;
+    if (value) _filtroEstado = null;
     notifyListeners();
   }
 
