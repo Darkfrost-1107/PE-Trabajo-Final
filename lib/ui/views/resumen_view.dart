@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../models/cita.dart';
 import '../../state/citas_controller.dart';
 import '../../utils/date_formatters.dart';
 
