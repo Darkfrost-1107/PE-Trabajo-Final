@@ -26,8 +26,8 @@ class _CitasSkeletonState extends State<CitasSkeleton>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final base = scheme.surfaceContainerHighest;
-    final highlight = scheme.surfaceContainerLow;
+    final base = scheme.outlineVariant.withValues(alpha: 0.35);
+    final highlight = scheme.outlineVariant.withValues(alpha: 0.8);
 
     return Semantics(
       label: 'Cargando citas',
