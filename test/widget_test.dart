@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -267,5 +268,44 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Control Remoto'), findsWidgets);
+  });
+
+  testWidgets('Lista vacía sin citas muestra mensaje y botón para registrar',
+      (WidgetTester tester) async {
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: MockClient((request) async => http.Response('[]', 200)),
+    );
+    final controller = CitasController(repository: repo);
+    await controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aún no tienes citas registradas'), findsOneWidget);
+    expect(find.text('No hay citas que coincidan con tu filtro'), findsNothing);
+  });
+
+  testWidgets('Muestra skeleton mientras se cargan las citas',
+      (WidgetTester tester) async {
+    final respuesta = Completer<http.Response>();
+    final repo = ApiCitaRepository(
+      baseUrl: 'http://localhost:8080',
+      client: MockClient((request) => respuesta.future),
+    );
+    final controller = CitasController(repository: repo);
+    final carga = controller.cargar();
+
+    await tester.pumpWidget(SaludCitasApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const Key('citas_skeleton')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    respuesta.complete(http.Response('[]', 200));
+    await carga;
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('citas_skeleton')), findsNothing);
   });
 }
