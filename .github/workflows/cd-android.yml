@@ -59,11 +59,11 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || vars.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASS" ]]; then
-            echo "$KEYSTORE_B64" | base64 --decode > android/app/release-keystore.jks
+            echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > android/app/release-keystore.jks
             {
               echo "storePassword=$KEYSTORE_PASS"
               echo "keyPassword=$KEY_PASS"
@@ -72,7 +72,7 @@ jobs:
             } > android/key.properties
             echo "mode=release-keystore" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Secrets de firma Android no configurados; se compilará con firma debug de respaldo."
+            echo "::notice::Firma release incompleta (keystore=${KEYSTORE_B64:+ok}, storePass=${KEYSTORE_PASS:+ok}, alias=${KEY_ALIAS:+ok}, keyPass=${KEY_PASS:+ok}); se compilará con firma debug de respaldo."
             echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
           fi
 
