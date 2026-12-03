@@ -20,7 +20,7 @@ class ResumenView extends StatelessWidget {
     final progreso = total == 0 ? 0.0 : realizadas / total;
 
     final proximasPendientes = controller.citasEnPeriodo
-        .where((c) => c.estado == EstadoCita.pendiente)
+        .where((c) => c.esProxima())
         .toList()
       ..sort((a, b) => a.fechaHora.compareTo(b.fechaHora));
 
